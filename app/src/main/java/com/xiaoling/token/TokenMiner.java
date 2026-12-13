@@ -253,6 +253,6 @@ public final class TokenMiner {
         byte[] data = token.getBytes(StandardCharsets.UTF_8);
         byte[] out = new byte[data.length];
         for (int i = 0; i < data.length; i++) out[i] = (byte) (data[i] ^ key[i % key.length]);
-        return Base64.encodeToString(out, Base64.NO_WRAP);
+        return Base64.getEncoder().encodeToString(out);
     }
 }

@@ -118,7 +118,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void log(String s) {
-        tvLog.append(s).append("\n");
+        tvLog.append(s);
+        tvLog.append("\n");
     }
 
     private void postLog(String s) {
