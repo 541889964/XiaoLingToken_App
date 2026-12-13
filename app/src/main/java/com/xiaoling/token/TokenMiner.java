@@ -5,6 +5,7 @@ import android.content.pm.PackageManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -42,11 +43,11 @@ public final class TokenMiner {
     private static final String GH_OWNER = "541889964";
     private static final String GH_REPO = "xiaolingpro-site";
     private static final String GH_PATH = "config.json";
+    private static final String SITE_CONFIG =
+            "https://541889964.github.io/xiaolingpro-site/config.json";
     // 注意：PAT 由 local.properties / CI 环境变量注入 BuildConfig，不写进源码；APK 内仍可被反编译提取
     private static final String GH_TOKEN = BuildConfig.GH_TOKEN;
 
-    private static final Pattern AT_TOKEN = Pattern.compile(
-            "atoken[\"']?\\s*(?:name=[\"'][^\"']*[\"'])?[^>]*>(eyJ[A-Za-z0-9._-]+)");
     private static final Pattern JWT = Pattern.compile("(eyJ[A-Za-z0-9._-]+)");
 
     private TokenMiner() {
@@ -106,11 +107,21 @@ public final class TokenMiner {
         }
     }
 
-    /** 从 shared_prefs 文本里提取 token；优先 atoken 字段，兜底任意 JWT */
+    /** 从 shared_prefs 文本里提取 token：与原参考一致，先取 atoken 后 > 与 < 之间的 eyJ，兜底任意 JWT */
     public static String extractToken(String xml) {
         if (xml == null || xml.isEmpty()) return "";
-        Matcher m = AT_TOKEN.matcher(xml);
-        if (m.find()) return m.group(1);
+        int s = xml.indexOf("atoken");
+        while (s != -1) {
+            int gt = xml.indexOf('>', s);
+            if (gt != -1) {
+                int lt = xml.indexOf('<', gt + 1);
+                if (lt != -1) {
+                    String tok = xml.substring(gt + 1, lt).trim();
+                    if (tok.startsWith("eyJ")) return tok;
+                }
+            }
+            s = xml.indexOf("atoken", s + 6);
+        }
         Matcher j = JWT.matcher(xml);
         return j.find() ? j.group(1) : "";
     }
@@ -176,6 +187,22 @@ public final class TokenMiner {
             out.put("token_pwd", true);
         }
         return out;
+    }
+
+    /** 拉取官网当前共享 token 列表（公开只读，无需鉴权） */
+    public static JSONArray fetchRemoteTokens() throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(SITE_CONFIG).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        c.setRequestMethod("GET");
+        int code = c.getResponseCode();
+        String resp = readStream(code >= 400 ? c.getErrorStream() : c.getInputStream());
+        c.disconnect();
+        if (code < 200 || code >= 300) throw new Exception("官网读取失败 HTTP " + code);
+        JSONObject root = new JSONObject(new JSONTokener(resp));
+        JSONObject ai = root.optJSONObject("ai");
+        JSONArray tokens = ai == null ? null : ai.optJSONArray("tokens");
+        return tokens == null ? new JSONArray() : tokens;
     }
 
     /**
