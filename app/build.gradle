@@ -6,6 +6,10 @@ android {
     namespace 'com.xiaoling.token'
     compileSdk 36
 
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
         applicationId "com.xiaoling.token"
         minSdk 27
