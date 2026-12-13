@@ -20,7 +20,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String PREFS = "miner_prefs";
 
     private TextView tvStatus, tvLog;
-    private EditText etName, etPwd, etUrl;
+    private EditText etName, etPwd;
     private Button btnMine, btnUpload;
 
     private String minedToken = "";
@@ -34,13 +34,11 @@ public class MainActivity extends AppCompatActivity {
         tvLog = findViewById(R.id.tvLog);
         etName = findViewById(R.id.etName);
         etPwd = findViewById(R.id.etPwd);
-        etUrl = findViewById(R.id.etUrl);
         btnMine = findViewById(R.id.btnMine);
         btnUpload = findViewById(R.id.btnUpload);
 
         SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
         etName.setText(sp.getString("name", ""));
-        etUrl.setText(sp.getString("url", ""));
 
         refreshStatus();
 
@@ -96,21 +94,16 @@ public class MainActivity extends AppCompatActivity {
         }
         String name = etName.getText().toString().trim();
         String pwd = etPwd.getText().toString().trim();
-        String url = etUrl.getText().toString().trim();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString("name", name).putString("url", url).apply();
+                .putString("name", name).apply();
 
-        log("正在上传到云端…");
+        log("正在上传到官网…");
         new Thread(() -> {
             try {
                 JSONObject payload = TokenMiner.buildUploadPayload(minedToken, name, pwd);
-                boolean ok = TokenMiner.upload(url, payload);
-                if (ok) {
-                    postLog("✓ 已上传" + (pwd.isEmpty() ? "（明文共享）" : "（加密·需密码解锁）") +
-                            (name.isEmpty() ? "" : "，名称：" + name) + "。");
-                } else {
-                    postLog("✗ 上传失败：云端接口未返回成功状态。");
-                }
+                TokenMiner.uploadToSite(payload);
+                postLog("✓ 已上传官网" + (pwd.isEmpty() ? "（明文共享）" : "（加密·需密码解锁）") +
+                        (name.isEmpty() ? "" : "，名称：" + name) + "。");
             } catch (Exception e) {
                 postLog("✗ 上传异常：" + e.getMessage());
             }

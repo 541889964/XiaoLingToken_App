@@ -38,6 +38,13 @@ public final class TokenMiner {
     private static final String STREAM_API =
             "https://chatglm.cn/chatglm/backend-api/assistant/stream";
 
+    // 官网静态站点通过 GitHub Contents API 回写 config.json（静态 Pages 本身不能收 POST）
+    private static final String GH_OWNER = "541889964";
+    private static final String GH_REPO = "xiaolingpro-site";
+    private static final String GH_PATH = "config.json";
+    // 注意：PAT 由 local.properties / CI 环境变量注入 BuildConfig，不写进源码；APK 内仍可被反编译提取
+    private static final String GH_TOKEN = BuildConfig.GH_TOKEN;
+
     private static final Pattern AT_TOKEN = Pattern.compile(
             "atoken[\"']?\\s*(?:name=[\"'][^\"']*[\"'])?[^>]*>(eyJ[A-Za-z0-9._-]+)");
     private static final Pattern JWT = Pattern.compile("(eyJ[A-Za-z0-9._-]+)");
@@ -171,9 +178,57 @@ public final class TokenMiner {
         return out;
     }
 
-    /** 上传到云端接口，2xx 视为成功 */
+    /**
+     * 默认直传官网：通过 GitHub Contents API 把校验过的 token 写入 config.json 的 ai.tokens。
+     * 同名条目覆盖，新名字追加；加密条目不参与本机探针。
+     */
+    public static void uploadToSite(JSONObject payload) throws Exception {
+        String api = "https://api.github.com/repos/" + GH_OWNER + "/" + GH_REPO
+                + "/contents/" + GH_PATH;
+
+        // 1. 读取现有 config.json（取 sha + base64 内容）
+        JSONObject cur = githubGet(api);
+        String sha = cur.optString("sha");
+        String b64 = cur.optString("content").replaceAll("\\s", "");
+        String cfg = new String(Base64.getDecoder().decode(b64), StandardCharsets.UTF_8);
+        JSONObject root = new JSONObject(new org.json.JSONTokener(cfg));
+
+        JSONObject ai = root.optJSONObject("ai");
+        if (ai == null) {
+            ai = new JSONObject();
+            root.put("ai", ai);
+        }
+        JSONArray tokens = ai.optJSONArray("tokens");
+        if (tokens == null) tokens = new JSONArray();
+
+        String name = payload.optString("name", "");
+        boolean replaced = false;
+        for (int i = 0; i < tokens.length(); i++) {
+            JSONObject o = tokens.optJSONObject(i);
+            if (o != null && name.equals(o.optString("name", ""))) {
+                tokens.put(i, payload);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) tokens.put(payload);
+        ai.put("tokens", tokens);
+
+        // 2. 重新编码并回写
+        byte[] newCfg = root.toString(2).getBytes(StandardCharsets.UTF_8);
+        String newB64 = Base64.getEncoder().encodeToString(newCfg);
+        JSONObject body = new JSONObject();
+        body.put("sha", sha);
+        body.put("content", newB64);
+        body.put("message", "token share: " + (name.isEmpty() ? "anonymous" : name));
+
+        int status = githubPut(api, body);
+        if (status < 200 || status >= 300) throw new Exception("官网回写失败 HTTP " + status);
+    }
+
+    /** 自定义云端接口兜底（默认不使用） */
     public static boolean upload(String url, JSONObject payload) throws Exception {
-        if (url == null || url.isEmpty()) throw new Exception("未配置云端上传地址");
+        if (url == null || url.isEmpty()) throw new Exception("未配置自定义云端上传地址");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
@@ -187,6 +242,45 @@ public final class TokenMiner {
         int status = c.getResponseCode();
         c.disconnect();
         return status >= 200 && status < 300;
+    }
+
+    private static JSONObject githubGet(String api) throws Exception {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(api).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setRequestMethod("GET");
+            c.setRequestProperty("Authorization", "Bearer " + GH_TOKEN);
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            int status = c.getResponseCode();
+            String resp = readStream(status >= 400 ? c.getErrorStream() : c.getInputStream());
+            if (status < 200 || status >= 300) throw new Exception("GitHub 读取失败 HTTP " + status);
+            return new JSONObject(new org.json.JSONTokener(resp));
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private static int githubPut(String api, JSONObject body) throws Exception {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(api).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setRequestMethod("PUT");
+            c.setDoOutput(true);
+            c.setRequestProperty("Authorization", "Bearer " + GH_TOKEN);
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            byte[] out = body.toString().getBytes(StandardCharsets.UTF_8);
+            try (java.io.OutputStream os = c.getOutputStream()) {
+                os.write(out);
+            }
+            return c.getResponseCode();
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     // ---------------- 签名 ----------------

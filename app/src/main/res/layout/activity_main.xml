@@ -49,18 +49,13 @@
         android:paddingStart="12dp"
         android:paddingEnd="12dp" />
 
-    <EditText
-        android:id="@+id/etUrl"
+    <TextView
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:hint="云端上传地址（接收 token 的接口）"
-        android:textColor="#F2F6F8"
-        android:textColorHint="#5E7A8C"
-        android:background="#16202A"
-        android:inputType="textUri"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp" />
+        android:text="校验通过后自动上传到官网，无需填写上传地址"
+        android:textColor="#5E7A8C"
+        android:textSize="11sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
