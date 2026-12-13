@@ -17,10 +17,12 @@ jobs:
     - name: Generate Keystore
       run: keytool -genkey -v -keystore app/release.keystore -keyalg RSA -keysize 2048 -validity 10000 -alias mykey -storepass 123456 -keypass 123456 -dname "CN=Android,O=Android,C=US"
     - name: Build APK
+      env:
+        GH_TOKEN: ${{ secrets.GH_TOKEN }}
       run: gradle assembleRelease
     - uses: softprops/action-gh-release@v2
       with:
         files: app/build/outputs/apk/release/app-release.apk
-        tag_name: v1.0.${{ github.run_number }}
+        tag_name: v1.1.${{ github.run_number }}
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
